@@ -1,0 +1,1804 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SQL Academy — IES Jacarandá (Brenes) · Laboratorio DDL &amp; DML</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Plus Jakarta Sans, Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <!-- SQL.js (SQLite WASM) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+  <!-- Phosphor Icons -->
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <!-- Canvas Confetti -->
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['"Plus Jakarta Sans"', 'sans-serif'],
+            sans: ['"Inter"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            jacaranda: {
+              950: '#1E1B4B',
+              900: '#3B0764',
+              800: '#5B21B6',
+              700: '#6D28D9',
+              600: '#7C3AED',
+              500: '#8B5CF6',
+              400: '#A78BFA',
+              200: '#DDD6FE',
+              100: '#EDE9FE',
+              50:  '#F3E8FF',
+              base:'#F8F7FC',
+            },
+            andalucia: {
+              800: '#00522B',
+              700: '#006837',
+              600: '#059669',
+              500: '#10B981',
+              100: '#D1FAE5',
+              50:  '#ECFDF5',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #F8F7FC;
+      color: #1E1B4B;
+      background-image:
+        radial-gradient(circle at 12% 8%, rgba(124, 58, 237, 0.08) 0%, transparent 28%),
+        radial-gradient(circle at 88% 12%, rgba(0, 104, 55, 0.07) 0%, transparent 26%),
+        radial-gradient(rgba(91, 33, 182, 0.09) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 26px 26px;
+    }
+
+    /* Scrollbars personalizados */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #EDE9FE;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #7C3AED;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #5B21B6;
+    }
+
+    /* Editor SQL con numeración de líneas sincronizada */
+    .editor-wrapper {
+      display: grid;
+      grid-template-columns: 44px 1fr;
+    }
+    .line-numbers {
+      user-select: none;
+      text-align: right;
+      padding-right: 12px;
+      line-height: 1.65rem;
+    }
+    .sql-textarea {
+      line-height: 1.65rem;
+      tab-size: 2;
+      caret-color: #A78BFA;
+    }
+
+    @keyframes fadeSlideUp {
+      0% { opacity: 0; transform: translateY(8px) scale(0.98); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .animate-fade-up {
+      animation: fadeSlideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes gentleShake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-5px); }
+      50% { transform: translateX(5px); }
+      75% { transform: translateX(-3px); }
+    }
+    .animate-shake {
+      animation: gentleShake 0.32s ease-in-out;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-jacaranda-600 selection:text-white">
+
+  <!-- ===================================================================== -->
+  <!-- NOTIFICACIÓN FLOTANTE CUANDO SE INTENTA SALTAR UN NIVEL BLOQUEADO       -->
+  <!-- ===================================================================== -->
+  <div id="lock-toast" class="hidden fixed bottom-5 right-5 z-50 max-w-sm bg-white border-2 border-jacaranda-600 rounded-2xl p-4 shadow-xl shadow-jacaranda-900/15 flex items-start gap-3">
+    <div class="w-10 h-10 rounded-xl bg-jacaranda-100 text-jacaranda-800 border border-jacaranda-300 flex items-center justify-center shrink-0">
+      <i class="ph-fill ph-lock-key text-xl"></i>
+    </div>
+    <div>
+      <h4 class="font-display font-bold text-sm text-jacaranda-950">Nivel bloqueado</h4>
+      <p id="lock-toast-msg" class="text-xs text-slate-600 mt-0.5 leading-relaxed">
+        Completa el reto anterior para desbloquear este nivel.
+      </p>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL DE CONFIRMACIÓN DE REINICIO DE PROGRESO                         -->
+  <!-- ===================================================================== -->
+  <div id="reset-confirm-modal" class="hidden fixed inset-0 bg-jacaranda-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white border border-jacaranda-200 rounded-2xl max-w-md w-full p-6 shadow-2xl animate-fade-up">
+      <div class="flex items-center gap-3 mb-3">
+        <div class="w-11 h-11 rounded-xl bg-amber-100 text-amber-700 border border-amber-300 flex items-center justify-center shrink-0">
+          <i class="ph-fill ph-warning-circle text-2xl"></i>
+        </div>
+        <div>
+          <h3 class="font-display font-bold text-lg text-jacaranda-950">¿Reiniciar todo el progreso?</h3>
+          <p class="text-xs text-slate-500">Esta acción volverá a bloquear todos los niveles desde el Reto 1.1.</p>
+        </div>
+      </div>
+      <p class="text-xs text-slate-600 leading-relaxed mb-5 bg-jacaranda-50 p-3 rounded-xl border border-jacaranda-200">
+        Se eliminarán tus puntos XP acumulados, tus borradores de código SQL y las insignias completadas en este navegador.
+      </p>
+      <div class="flex items-center justify-end gap-2.5">
+        <button id="btn-cancel-reset" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 font-semibold text-xs transition">
+          Cancelar
+        </button>
+        <button id="btn-confirm-reset" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs shadow-sm transition">
+          Sí, reiniciar progreso
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- CABECERA INSTITUCIONAL · IES JACARANDÁ DE BRENES (SEVILLA)            -->
+  <!-- ===================================================================== -->
+  <header class="sticky top-0 z-30 bg-gradient-to-r from-jacaranda-900 via-jacaranda-800 to-jacaranda-700 text-white border-b-4 border-andalucia-700 shadow-lg relative overflow-hidden">
+    <!-- Pétalos de Jacarandá decorativos sutiles en el fondo de la cabecera -->
+    <svg class="pointer-events-none absolute right-6 -top-4 w-44 h-44 text-jacaranda-400/15" viewBox="0 0 120 120" fill="currentColor" aria-hidden="true">
+      <path d="M60 12 C68 28, 84 32, 92 22 C88 38, 96 52, 110 54 C94 62, 90 78, 100 88 C84 84, 70 92, 68 106 C60 90, 44 86, 34 96 C38 80, 30 66, 16 64 C32 56, 36 40, 26 30 C42 34, 56 26, 60 12 Z" />
+    </svg>
+
+    <div class="max-w-[1520px] mx-auto px-4 sm:px-6 py-3.5 relative z-10">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+
+        <!-- Emblema SVG Jacarandá + Título Institucional -->
+        <div class="flex items-center gap-3.5">
+          <div class="w-12 h-12 rounded-2xl bg-white/10 backdrop-blur-md border border-white/25 shadow-inner flex items-center justify-center shrink-0">
+            <!-- Emblema SVG minimalista de Flor y Árbol de Jacarandá -->
+            <svg class="w-8 h-8" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Emblema Flor de Jacarandá">
+              <!-- Copa floral violeta -->
+              <circle cx="24" cy="14" r="7" fill="#DDD6FE" />
+              <circle cx="15" cy="20" r="6.5" fill="#C4B5FD" />
+              <circle cx="33" cy="20" r="6.5" fill="#C4B5FD" />
+              <circle cx="19" cy="12" r="5" fill="#EDE9FE" />
+              <circle cx="29" cy="12" r="5" fill="#EDE9FE" />
+              <circle cx="24" cy="21" r="6" fill="#A78BFA" />
+              <!-- Tronco y base verde andaluz -->
+              <path d="M24 23V38M24 31L18 26M24 29L30 25" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" />
+              <path d="M12 39C16 36.5 32 36.5 36 39" stroke="#34D399" stroke-width="3" stroke-linecap="round" />
+            </svg>
+          </div>
+
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="font-display font-extrabold text-base sm:text-xl tracking-tight text-white">
+                IES Jacarandá · Brenes <span class="text-jacaranda-200 font-semibold">— Laboratorio SQL (DDL &amp; DML)</span>
+              </h1>
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-andalucia-700 text-white border border-emerald-400/50 tracking-wide">
+                Sevilla · Junta de Andalucía
+              </span>
+            </div>
+            <div class="flex flex-wrap items-center gap-3 mt-1 text-xs text-jacaranda-100">
+              <span class="font-medium">Ciclos Formativos · Bases de Datos (1º DAW / DAM / ASIR)</span>
+              <span class="hidden sm:inline text-jacaranda-400">•</span>
+              <span id="wasm-status" class="inline-flex items-center gap-1.5 font-mono text-[11px] bg-black/25 text-amber-200 px-2 py-0.5 rounded-md border border-white/15">
+                <span class="w-2 h-2 rounded-full bg-amber-300 animate-ping"></span> Inicializando SQLite WASM...
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Progreso Global + Contador XP + Botón Reiniciar -->
+        <div class="flex items-center gap-3 ml-auto lg:ml-0">
+          <!-- Insignia XP -->
+          <div class="bg-amber-500/20 border border-amber-300/40 rounded-xl px-3 py-1.5 flex items-center gap-2">
+            <i class="ph-fill ph-sparkle text-amber-300 text-lg"></i>
+            <div>
+              <div class="text-[10px] font-mono uppercase tracking-wider text-amber-200">Experiencia</div>
+              <div id="xp-counter" class="font-display font-bold text-sm text-white leading-none">0 XP</div>
+            </div>
+          </div>
+
+          <!-- Barra de Progreso Global -->
+          <div class="bg-white/10 border border-white/20 rounded-xl px-3.5 py-1.5 min-w-[165px] sm:min-w-[195px]">
+            <div class="flex items-center justify-between text-[11px] font-semibold mb-1">
+              <span class="text-jacaranda-100 flex items-center gap-1">
+                <i class="ph-fill ph-graduation-cap text-emerald-300"></i> Progreso
+              </span>
+              <span id="progress-label" class="font-mono text-emerald-300 font-bold">0 / 11</span>
+            </div>
+            <div class="w-full h-2 bg-jacaranda-950/60 rounded-full overflow-hidden p-0.5">
+              <div id="progress-fill" class="h-full rounded-full bg-gradient-to-r from-jacaranda-400 via-emerald-400 to-andalucia-500 transition-all duration-500" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <!-- Botón Reiniciar Progreso -->
+          <button id="btn-open-reset" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/25 text-white text-xs font-semibold flex items-center gap-1.5 transition" title="Reiniciar progreso guardado">
+            <i class="ph-bold ph-arrow-counter-clockwise text-sm"></i>
+            <span class="hidden md:inline">Reiniciar</span>
+          </button>
+        </div>
+
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- SELECTOR HORIZONTAL DE NIVELES Y SUB-RETOS (CON BLOQUEO ESTRICTO)      -->
+  <!-- ===================================================================== -->
+  <section class="max-w-[1520px] w-full mx-auto px-4 sm:px-6 pt-4">
+    <div class="bg-white border border-jacaranda-200 rounded-2xl p-3.5 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+        <div class="flex items-center gap-2">
+          <span class="px-2.5 py-0.5 rounded-lg bg-jacaranda-100 text-jacaranda-800 font-display font-bold text-xs border border-jacaranda-200">
+            Itinerario Formativo DDL &amp; DML
+          </span>
+          <span class="text-xs text-slate-500 hidden sm:inline">
+            Supera cada reto al 100% para desbloquear el siguiente nivel
+          </span>
+        </div>
+
+        <div class="flex items-center gap-3 text-[11px] font-medium text-slate-600">
+          <span class="flex items-center gap-1"><i class="ph-fill ph-check-circle text-andalucia-600 text-sm"></i> Superado</span>
+          <span class="flex items-center gap-1"><i class="ph-fill ph-play-circle text-jacaranda-600 text-sm"></i> Disponible</span>
+          <span class="flex items-center gap-1 text-slate-400"><i class="ph-fill ph-lock-key text-sm"></i> Bloqueado</span>
+        </div>
+      </div>
+
+      <!-- Grid de los 11 retos agrupados por sus 6 niveles -->
+      <div id="levels-stepper" class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-11 gap-2">
+        <!-- Renderizado dinámicamente -->
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- ÁREA DE TRABAJO PRINCIPAL (3 COLUMNAS ADAPTABLES)                     -->
+  <!-- ===================================================================== -->
+  <main class="flex-1 max-w-[1520px] w-full mx-auto px-4 sm:px-6 py-4 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+    <!-- =================================================================== -->
+    <!-- COLUMNA 1 (4 cols): ENUNCIADO, CHECKLIST DE REQUISITOS Y PISTAS     -->
+    <!-- =================================================================== -->
+    <section class="lg:col-span-4 flex flex-col gap-4">
+      <article class="bg-white border border-jacaranda-200 rounded-2xl p-5 shadow-sm">
+        <!-- Encabezado del reto -->
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="flex items-center gap-2">
+            <span id="badge-level" class="px-2.5 py-1 rounded-lg bg-jacaranda-800 text-white font-mono text-xs font-bold">
+              NIVEL 1 · RETO 1.1
+            </span>
+            <span id="badge-tag" class="px-2.5 py-1 rounded-lg bg-jacaranda-50 text-jacaranda-700 border border-jacaranda-200 font-mono text-xs font-semibold">
+              CREATE TABLE
+            </span>
+          </div>
+          <span id="badge-xp" class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-mono text-[11px] font-bold">
+            +100 XP
+          </span>
+        </div>
+
+        <h2 id="challenge-title" class="font-display text-xl font-extrabold text-jacaranda-950 leading-snug mb-2">
+          Cargando reto...
+        </h2>
+        <p id="challenge-desc" class="text-sm text-slate-600 leading-relaxed mb-4">
+        </p>
+
+        <!-- Panel de Requisitos en Vivo (Checklist) -->
+        <div class="bg-jacaranda-50/80 border border-jacaranda-200 rounded-xl p-4 mb-4">
+          <div class="flex items-center justify-between mb-2.5">
+            <h3 class="font-display text-xs font-bold uppercase tracking-wider text-jacaranda-900 flex items-center gap-1.5">
+              <i class="ph-fill ph-list-checks text-jacaranda-600 text-base"></i> Requisitos de Validación
+            </h3>
+            <span id="challenge-status-pill" class="px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-white text-jacaranda-700 border border-jacaranda-200">
+              PENDIENTE
+            </span>
+          </div>
+          <ul id="requirements-list" class="space-y-2 text-xs">
+            <!-- Renderizado dinámicamente -->
+          </ul>
+        </div>
+
+        <!-- Sistema de Ayuda Didáctica: 2 Niveles de Pistas + Ver Solución -->
+        <div class="border-t border-slate-200 pt-3.5">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+              <i class="ph-fill ph-lightbulb-filament text-amber-500 text-base"></i> Asistencia Didáctica
+            </span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <button id="btn-hint-1" class="py-2 px-2.5 rounded-xl bg-jacaranda-50 hover:bg-jacaranda-100 text-jacaranda-800 border border-jacaranda-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition">
+              <i class="ph-bold ph-compass"></i> Pista 1
+            </button>
+            <button id="btn-hint-2" class="py-2 px-2.5 rounded-xl bg-andalucia-50 hover:bg-andalucia-100 text-andalucia-800 border border-andalucia-100 font-semibold text-[11px] flex items-center justify-center gap-1 transition">
+              <i class="ph-bold ph-code"></i> Sintaxis
+            </button>
+            <button id="btn-solution" class="py-2 px-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition">
+              <i class="ph-bold ph-eye"></i> Solución
+            </button>
+          </div>
+
+          <div id="help-panel" class="hidden mt-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed animate-fade-up">
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- COLUMNA 2 (4 cols): EDITOR SQL INTERACTIVO + SALIDA DE CONSOLA      -->
+    <!-- =================================================================== -->
+    <section class="lg:col-span-4 flex flex-col gap-4">
+
+      <!-- Editor SQL -->
+      <div class="bg-[#16132B] text-white rounded-2xl border border-jacaranda-800 shadow-lg overflow-hidden flex flex-col">
+        <!-- Barra superior del editor -->
+        <div class="bg-[#211C42] px-4 py-2.5 border-b border-white/10 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-jacaranda-400"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+            <span class="font-mono text-xs font-semibold text-jacaranda-200 ml-1">ies_jacaranda_db.sql</span>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <button id="btn-format-sql" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-jacaranda-100 font-mono text-[11px] font-medium transition" title="Convertir palabras clave SQL a mayúsculas">
+              Formatear SQL
+            </button>
+            <button id="btn-clear-sql" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-rose-500/30 text-rose-200 font-mono text-[11px] font-medium transition" title="Limpiar editor y restaurar tablas del reto">
+              Limpiar
+            </button>
+          </div>
+        </div>
+
+        <!-- Barra de botones rápidos para insertar cláusulas -->
+        <div class="bg-[#1B1736] px-3 py-2 border-b border-white/10 flex flex-wrap gap-1.5">
+          <button type="button" data-snippet="CREATE TABLE " class="sql-chip px-2 py-1 rounded-md bg-jacaranda-700/80 hover:bg-jacaranda-600 text-white font-mono text-[11px] font-semibold transition">CREATE TABLE</button>
+          <button type="button" data-snippet="ALTER TABLE " class="sql-chip px-2 py-1 rounded-md bg-jacaranda-700/80 hover:bg-jacaranda-600 text-white font-mono text-[11px] font-semibold transition">ALTER TABLE</button>
+          <button type="button" data-snippet="DROP TABLE " class="sql-chip px-2 py-1 rounded-md bg-rose-700/80 hover:bg-rose-600 text-white font-mono text-[11px] font-semibold transition">DROP TABLE</button>
+          <button type="button" data-snippet="PRIMARY KEY" class="sql-chip px-2 py-1 rounded-md bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/30 font-mono text-[11px] font-semibold transition">PRIMARY KEY</button>
+          <button type="button" data-snippet="FOREIGN KEY () REFERENCES " class="sql-chip px-2 py-1 rounded-md bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/30 font-mono text-[11px] font-semibold transition">FOREIGN KEY</button>
+          <button type="button" data-snippet="NOT NULL" class="sql-chip px-2 py-1 rounded-md bg-white/10 hover:bg-white/20 text-jacaranda-100 font-mono text-[11px] transition">NOT NULL</button>
+          <button type="button" data-snippet="UNIQUE" class="sql-chip px-2 py-1 rounded-md bg-white/10 hover:bg-white/20 text-jacaranda-100 font-mono text-[11px] transition">UNIQUE</button>
+          <button type="button" data-snippet="CHECK ()" class="sql-chip px-2 py-1 rounded-md bg-white/10 hover:bg-white/20 text-jacaranda-100 font-mono text-[11px] transition">CHECK</button>
+          <button type="button" data-snippet="DEFAULT " class="sql-chip px-2 py-1 rounded-md bg-white/10 hover:bg-white/20 text-jacaranda-100 font-mono text-[11px] transition">DEFAULT</button>
+          <button type="button" data-snippet="INSERT INTO  () VALUES ();" class="sql-chip px-2 py-1 rounded-md bg-andalucia-700/90 hover:bg-andalucia-600 text-white font-mono text-[11px] font-semibold transition">INSERT INTO</button>
+          <button type="button" data-snippet="UPDATE  SET  WHERE ;" class="sql-chip px-2 py-1 rounded-md bg-andalucia-700/90 hover:bg-andalucia-600 text-white font-mono text-[11px] font-semibold transition">UPDATE</button>
+          <button type="button" data-snippet="DELETE FROM  WHERE ;" class="sql-chip px-2 py-1 rounded-md bg-rose-700/80 hover:bg-rose-600 text-white font-mono text-[11px] font-semibold transition">DELETE FROM</button>
+        </div>
+
+        <!-- Área de edición con números de línea -->
+        <div class="editor-wrapper py-3 bg-[#16132B] min-h-[250px]">
+          <div id="line-numbers" class="line-numbers font-mono text-xs text-jacaranda-400/60">1</div>
+          <textarea
+            id="sql-editor"
+            rows="9"
+            spellcheck="false"
+            placeholder="-- Escribe tus sentencias SQL aquí...&#10;-- Pulsa Ctrl + Enter (o Cmd + Enter) para ejecutar y validar"
+            class="sql-textarea w-full bg-transparent text-emerald-300 font-mono text-[13px] pr-4 focus:outline-none resize-y"
+          ></textarea>
+        </div>
+
+        <!-- Barra inferior: Ejecutar SQL + Siguiente Reto (Bloqueado hasta superar el actual) -->
+        <div class="bg-[#211C42] px-4 py-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2.5">
+          <button id="btn-run-sql" class="px-4 py-2.5 rounded-xl bg-andalucia-700 hover:bg-andalucia-600 text-white font-display font-bold text-xs shadow-md shadow-black/30 flex items-center gap-2 transition">
+            <i class="ph-fill ph-play text-sm"></i>
+            <span>Ejecutar SQL</span>
+            <kbd class="hidden sm:inline-block font-mono text-[10px] bg-black/25 px-1.5 py-0.5 rounded text-emerald-200">Ctrl+Enter</kbd>
+          </button>
+
+          <button
+            id="btn-next-challenge"
+            disabled
+            class="px-4 py-2.5 rounded-xl bg-white/10 text-slate-400 border border-white/15 font-display font-bold text-xs flex items-center gap-1.5 opacity-65 cursor-not-allowed transition"
+          >
+            <i id="next-btn-icon" class="ph-fill ph-lock-key"></i>
+            <span id="next-btn-label">Siguiente Reto →</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Consola de Mensajes y Diagnóstico -->
+      <div class="bg-white border border-jacaranda-200 rounded-2xl p-4 shadow-sm">
+        <div class="flex items-center justify-between mb-2">
+          <span class="font-display text-xs font-bold uppercase tracking-wider text-jacaranda-900 flex items-center gap-1.5">
+            <i class="ph-fill ph-terminal-window text-jacaranda-600 text-base"></i> Salida del Motor SQLite
+          </span>
+          <span class="font-mono text-[10px] font-semibold px-2 py-0.5 rounded bg-andalucia-50 text-andalucia-800 border border-andalucia-100">
+            PRAGMA foreign_keys = ON
+          </span>
+        </div>
+        <div id="console-log" class="bg-[#16132B] text-jacaranda-100 rounded-xl p-3 font-mono text-xs space-y-2 max-h-48 overflow-y-auto">
+          <div class="text-jacaranda-300">&gt; Motor preparado. Escribe tu consulta SQL y pulsa «Ejecutar SQL».</div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- COLUMNA 3 (4 cols): INSPECTOR EN TIEMPO REAL (ESQUEMA Y DATOS)      -->
+    <!-- =================================================================== -->
+    <section class="lg:col-span-4 bg-white border border-jacaranda-200 rounded-2xl shadow-sm overflow-hidden flex flex-col">
+      <!-- Pestañas del Inspector -->
+      <div class="p-2.5 bg-jacaranda-50 border-b border-jacaranda-200 flex items-center gap-2">
+        <button id="tab-schema" class="flex-1 py-2 px-3 rounded-xl font-display font-bold text-xs bg-jacaranda-800 text-white shadow-sm flex items-center justify-center gap-1.5 transition">
+          <i class="ph-fill ph-tree-structure text-sm"></i> Esquema de Tablas (DDL)
+        </button>
+        <button id="tab-data" class="flex-1 py-2 px-3 rounded-xl font-display font-bold text-xs bg-white text-jacaranda-900 border border-jacaranda-200 hover:bg-jacaranda-100 flex items-center justify-center gap-1.5 transition">
+          <i class="ph-fill ph-table text-sm text-andalucia-700"></i> Datos en Tablas (DML)
+          <span id="rows-badge" class="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-andalucia-700 text-white">0</span>
+        </button>
+      </div>
+
+      <!-- Leyenda de restricciones -->
+      <div class="px-4 py-2 bg-white border-b border-slate-100 flex flex-wrap items-center gap-1.5 text-[10px] font-mono font-semibold text-slate-600">
+        <span class="px-1.5 py-0.5 rounded bg-jacaranda-100 text-jacaranda-800 border border-jacaranda-300">PK</span>
+        <span class="px-1.5 py-0.5 rounded bg-andalucia-100 text-andalucia-800 border border-emerald-300">FK</span>
+        <span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 border border-purple-300">NN</span>
+        <span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 border border-indigo-300">UQ</span>
+        <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300">CHK</span>
+        <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">DEF</span>
+      </div>
+
+      <!-- Panel: Esquema DDL -->
+      <div id="view-schema" class="p-4 space-y-3.5 max-h-[calc(100vh-250px)] overflow-y-auto">
+      </div>
+
+      <!-- Panel: Datos DML -->
+      <div id="view-data" class="hidden p-4 space-y-3.5 max-h-[calc(100vh-250px)] overflow-y-auto">
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL DE CELEBRACIÓN AL COMPLETAR UN RETO O EL CURSO COMPLETO         -->
+  <!-- ===================================================================== -->
+  <div id="success-modal" class="hidden fixed inset-0 bg-jacaranda-950/65 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white border-2 border-jacaranda-600 rounded-3xl max-w-md w-full p-6 text-center shadow-2xl animate-fade-up relative overflow-hidden">
+      <div class="h-2 -mx-6 -mt-6 mb-5 bg-gradient-to-r from-jacaranda-700 via-jacaranda-500 to-andalucia-600"></div>
+
+      <div class="w-16 h-16 rounded-2xl bg-jacaranda-100 text-jacaranda-700 border border-jacaranda-300 mx-auto flex items-center justify-center mb-3 shadow-sm">
+        <i class="ph-fill ph-seal-check text-4xl text-andalucia-700"></i>
+      </div>
+
+      <span id="modal-pill" class="inline-block px-3 py-1 rounded-full text-xs font-mono font-bold bg-andalucia-100 text-andalucia-800 border border-emerald-300">
+        ¡RETO SUPERADO! · +100 XP
+      </span>
+
+      <h3 id="modal-title" class="font-display text-2xl font-extrabold text-jacaranda-950 mt-3 mb-2">
+        ¡Nivel desbloqueado!
+      </h3>
+      <p id="modal-desc" class="text-xs sm:text-sm text-slate-600 leading-relaxed mb-6">
+        Has completado correctamente todas las comprobaciones SQL del IES Jacarandá.
+      </p>
+
+      <div class="flex flex-col sm:flex-row gap-2.5">
+        <button id="btn-modal-stay" class="flex-1 py-2.5 px-4 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 font-display font-bold text-xs transition">
+          Revisar mi consulta
+        </button>
+        <button id="btn-modal-next" class="flex-1 py-2.5 px-4 rounded-xl bg-jacaranda-700 hover:bg-jacaranda-800 text-white font-display font-bold text-xs shadow-md flex items-center justify-center gap-1.5 transition">
+          <span>Siguiente Reto</span>
+          <i class="ph-bold ph-arrow-right"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * CATÁLOGO DE 11 RETOS PROGRESIVOS · IES JACARANDÁ DE BRENES (SEVILLA)
+     * =========================================================================
+     */
+    const CHALLENGES = [
+      // ---------------- NIVEL 1: CREATE TABLE ----------------
+      {
+        id: 1,
+        level: 1,
+        code: "1.1",
+        levelLabel: "CREATE",
+        tag: "CREATE TABLE",
+        xp: 100,
+        title: "Departamentos Didácticos del Centro",
+        desc: "Para organizar la estructura académica del <strong>IES Jacarandá de Brenes</strong>, crea la tabla <code class='font-mono font-semibold text-jacaranda-700'>departamentos</code> con las 4 columnas indicadas.",
+        requirements: [
+          { id: "tbl", text: "Crear la tabla <code>departamentos</code>" },
+          { id: "c1", text: "<code>id_depto</code> de tipo <code>INT</code>" },
+          { id: "c2", text: "<code>nombre</code> de tipo <code>VARCHAR(60)</code>" },
+          { id: "c3", text: "<code>planta</code> de tipo <code>INT</code>" },
+          { id: "c4", text: "<code>presupuesto</code> de tipo <code>DECIMAL(8,2)</code>" }
+        ],
+        hint1: "Usa la sentencia DDL <strong>CREATE TABLE departamentos (...)</strong> indicando cada columna seguida de su tipo de dato y separadas por comas.",
+        hint2: "CREATE TABLE departamentos (\n  id_depto INT,\n  nombre VARCHAR(60),\n  planta INT,\n  presupuesto DECIMAL(8,2)\n);",
+        solution: "CREATE TABLE departamentos (\n  id_depto INT,\n  nombre VARCHAR(60),\n  planta INT,\n  presupuesto DECIMAL(8,2)\n);",
+        setupSQL: "",
+        starterSQL: "CREATE TABLE departamentos (\n  \n);",
+        validate: (db) => {
+          const cols = getTableCols(db, "departamentos");
+          const res = {
+            tbl: !!cols,
+            c1: hasColType(cols, "id_depto", "INT"),
+            c2: hasColType(cols, "nombre", "VARCHAR"),
+            c3: hasColType(cols, "planta", "INT"),
+            c4: hasColType(cols, "presupuesto", "DECIMAL")
+          };
+          if (!res.tbl) return { ok: false, res, msg: "Aún no existe la tabla 'departamentos'." };
+          if (Object.values(res).every(Boolean)) {
+            return { ok: true, res, msg: "¡Excelente! La tabla 'departamentos' se ha creado correctamente." };
+          }
+          return { ok: false, res, msg: "Revisa los nombres o tipos de datos de las columnas marcadas en rojo." };
+        }
+      },
+      {
+        id: 2,
+        level: 1,
+        code: "1.2",
+        levelLabel: "CREATE",
+        tag: "CREATE TABLE",
+        xp: 100,
+        title: "Fichero de Alumnado de Ciclos Formativos",
+        desc: "Ahora crea la tabla <code class='font-mono font-semibold text-jacaranda-700'>alumnado</code> para registrar a los estudiantes matriculados en DAW, DAM y ASIR.",
+        requirements: [
+          { id: "tbl", text: "Crear la tabla <code>alumnado</code>" },
+          { id: "c1", text: "<code>expediente</code> de tipo <code>INT</code>" },
+          { id: "c2", text: "<code>nombre</code> de tipo <code>VARCHAR(50)</code>" },
+          { id: "c3", text: "<code>ciclo</code> de tipo <code>VARCHAR(20)</code>" },
+          { id: "c4", text: "<code>fecha_alta</code> de tipo <code>DATE</code>" },
+          { id: "c5", text: "<code>becado</code> de tipo <code>BOOLEAN</code>" }
+        ],
+        hint1: "Define las 5 columnas exactas dentro de <strong>CREATE TABLE alumnado (...)</strong> usando <code>INT</code>, <code>VARCHAR</code>, <code>DATE</code> y <code>BOOLEAN</code>.",
+        hint2: "CREATE TABLE alumnado (\n  expediente INT,\n  nombre VARCHAR(50),\n  ciclo VARCHAR(20),\n  fecha_alta DATE,\n  becado BOOLEAN\n);",
+        solution: "CREATE TABLE alumnado (\n  expediente INT,\n  nombre VARCHAR(50),\n  ciclo VARCHAR(20),\n  fecha_alta DATE,\n  becado BOOLEAN\n);",
+        setupSQL: "",
+        starterSQL: "",
+        validate: (db) => {
+          const cols = getTableCols(db, "alumnado");
+          const res = {
+            tbl: !!cols,
+            c1: hasColType(cols, "expediente", "INT"),
+            c2: hasColType(cols, "nombre", "VARCHAR"),
+            c3: hasColType(cols, "ciclo", "VARCHAR"),
+            c4: hasColType(cols, "fecha_alta", "DATE"),
+            c5: hasColType(cols, "becado", "BOOL")
+          };
+          if (!res.tbl) return { ok: false, res, msg: "No se ha creado todavía la tabla 'alumnado'." };
+          if (Object.values(res).every(Boolean)) {
+            return { ok: true, res, msg: "¡Nivel 1 completado! Ya dominas la creación de tablas básicas con CREATE TABLE." };
+          }
+          return { ok: false, res, msg: "Comprueba que todas las columnas y tipos coincidan con los requisitos." };
+        }
+      },
+
+      // ---------------- NIVEL 2: CONSTRAINT ----------------
+      {
+        id: 3,
+        level: 2,
+        code: "2.1",
+        levelLabel: "CONSTRAINT",
+        tag: "CONSTRAINTS",
+        xp: 120,
+        title: "Claustro Docente con Restricciones",
+        desc: "Crea la tabla <code class='font-mono font-semibold text-jacaranda-700'>docentes</code> aplicando restricciones de integridad: clave primaria, obligatoriedad, unicidad, valor por defecto y rango horario.",
+        requirements: [
+          { id: "pk", text: "<code>id_docente</code> <code>INT PRIMARY KEY</code>" },
+          { id: "nn", text: "<code>nombre</code> <code>VARCHAR(80) NOT NULL</code>" },
+          { id: "uq", text: "<code>email_corporativo</code> <code>VARCHAR(100) UNIQUE</code>" },
+          { id: "def", text: "<code>especialidad</code> <code>VARCHAR(50) DEFAULT 'Informática'</code>" },
+          { id: "chk", text: "<code>horas_lectivas</code> <code>INT CHECK (horas_lectivas BETWEEN 15 AND 25)</code>" }
+        ],
+        hint1: "Añade las restricciones detrás de cada columna: <strong>PRIMARY KEY</strong>, <strong>NOT NULL</strong>, <strong>UNIQUE</strong>, <strong>DEFAULT 'Informática'</strong> y <strong>CHECK (horas_lectivas BETWEEN 15 AND 25)</strong>.",
+        hint2: "CREATE TABLE docentes (\n  id_docente INT PRIMARY KEY,\n  nombre VARCHAR(80) NOT NULL,\n  email_corporativo VARCHAR(100) UNIQUE,\n  especialidad VARCHAR(50) DEFAULT 'Informática',\n  horas_lectivas INT CHECK (horas_lectivas BETWEEN 15 AND 25)\n);",
+        solution: "CREATE TABLE docentes (\n  id_docente INT PRIMARY KEY,\n  nombre VARCHAR(80) NOT NULL,\n  email_corporativo VARCHAR(100) UNIQUE,\n  especialidad VARCHAR(50) DEFAULT 'Informática',\n  horas_lectivas INT CHECK (horas_lectivas BETWEEN 15 AND 25)\n);",
+        setupSQL: "",
+        starterSQL: "",
+        validate: (db, sql) => {
+          const cols = getTableCols(db, "docentes");
+          const upper = sql.toUpperCase();
+          let checkWorks = false;
+          if (cols) {
+            try {
+              db.run("INSERT INTO docentes (id_docente, nombre, email_corporativo, horas_lectivas) VALUES (999, 'Prueba', 'prueba@iesjacaranda.es', 10);");
+              db.run("DELETE FROM docentes WHERE id_docente = 999;");
+            } catch (e) {
+              checkWorks = true;
+            }
+          }
+          const res = {
+            pk: !!(cols && cols.find(c => c.name === "id_docente" && c.pk === 1)),
+            nn: !!(cols && cols.find(c => c.name === "nombre" && c.notnull === 1)),
+            uq: !!(cols && cols.find(c => c.name === "email_corporativo") && upper.includes("UNIQUE")),
+            def: !!(cols && cols.find(c => c.name === "especialidad" && c.dflt && c.dflt.includes("Informática"))),
+            chk: !!(cols && upper.includes("CHECK") && checkWorks)
+          };
+          if (!cols) return { ok: false, res, msg: "No se encontró la tabla 'docentes'." };
+          if (Object.values(res).every(Boolean)) {
+            return { ok: true, res, msg: "¡Restricciones aplicadas con éxito! El motor rechaza horas lectivas fuera de [15, 25]." };
+          }
+          return { ok: false, res, msg: "Revisa las restricciones marcadas en rojo (PK, NOT NULL, UNIQUE, DEFAULT y CHECK)." };
+        }
+      },
+      {
+        id: 4,
+        level: 2,
+        code: "2.2",
+        levelLabel: "CONSTRAINT",
+        tag: "FOREIGN KEY",
+        xp: 120,
+        title: "Módulos Formativos y Clave Foránea",
+        desc: "La tabla <code class='font-mono font-semibold text-jacaranda-700'>departamentos</code> ya existe en la base de datos. Crea la tabla <code class='font-mono font-semibold text-jacaranda-700'>modulos_formativos</code> enlazándola mediante <code class='font-mono font-semibold'>FOREIGN KEY</code>.",
+        requirements: [
+          { id: "pk", text: "<code>codigo</code> <code>VARCHAR(10) PRIMARY KEY</code>" },
+          { id: "nn", text: "<code>titulo</code> <code>VARCHAR(80) NOT NULL</code>" },
+          { id: "chk", text: "<code>horas</code> <code>INT CHECK (horas > 0)</code>" },
+          { id: "fk", text: "<code>id_depto</code> <code>INT</code> con <code>FOREIGN KEY (id_depto) REFERENCES departamentos(id_depto)</code>" }
+        ],
+        hint1: "Declara la columna <strong>id_depto INT</strong> y añade al final la restricción referencial <strong>FOREIGN KEY (id_depto) REFERENCES departamentos(id_depto)</strong>.",
+        hint2: "CREATE TABLE modulos_formativos (\n  codigo VARCHAR(10) PRIMARY KEY,\n  titulo VARCHAR(80) NOT NULL,\n  horas INT CHECK (horas > 0),\n  id_depto INT,\n  FOREIGN KEY (id_depto) REFERENCES departamentos(id_depto)\n);",
+        solution: "CREATE TABLE modulos_formativos (\n  codigo VARCHAR(10) PRIMARY KEY,\n  titulo VARCHAR(80) NOT NULL,\n  horas INT CHECK (horas > 0),\n  id_depto INT,\n  FOREIGN KEY (id_depto) REFERENCES departamentos(id_depto)\n);",
+        setupSQL: `
+          CREATE TABLE departamentos (
+            id_depto INT PRIMARY KEY,
+            nombre VARCHAR(60) NOT NULL
+          );
+        `,
+        starterSQL: "",
+        validate: (db, sql) => {
+          const cols = getTableCols(db, "modulos_formativos");
+          const fks = getTableFKs(db, "modulos_formativos");
+          const upper = sql.toUpperCase();
+          let checkPositive = false;
+          if (cols) {
+            try {
+              db.run("INSERT INTO modulos_formativos (codigo, titulo, horas) VALUES ('TEST0', 'Prueba', 0);");
+              db.run("DELETE FROM modulos_formativos WHERE codigo = 'TEST0';");
+            } catch (e) {
+              checkPositive = true;
+            }
+          }
+          const res = {
+            pk: !!(cols && cols.find(c => c.name === "codigo" && c.pk === 1)),
+            nn: !!(cols && cols.find(c => c.name === "titulo" && c.notnull === 1)),
+            chk: !!(cols && upper.includes("CHECK") && checkPositive),
+            fk: !!(cols && fks.find(f => f.from === "id_depto" && f.table === "departamentos" && f.to === "id_depto"))
+          };
+          if (!cols) return { ok: false, res, msg: "No se ha creado todavía la tabla 'modulos_formativos'." };
+          if (Object.values(res).every(Boolean)) {
+            return { ok: true, res, msg: "¡Nivel 2 superado! Integridad referencial y restricciones configuradas." };
+          }
+          return { ok: false, res, msg: "Revisa las restricciones pendientes (PK, NOT NULL, CHECK > 0 y FOREIGN KEY)." };
+        }
+      },
+
+      // ---------------- NIVEL 3: ALTER TABLE Y DROP TABLE ----------------
+      {
+        id: 5,
+        level: 3,
+        code: "3.1",
+        levelLabel: "ALTER / DROP",
+        tag: "ALTER TABLE",
+        xp: 120,
+        title: "Actualización de Columnas en Alumnado",
+        desc: "Secretaría necesita modernizar la tabla <code class='font-mono font-semibold text-jacaranda-700'>alumnado</code> existente: añade el correo corporativo educativo y retira el teléfono fijo obsoleto.",
+        requirements: [
+          { id: "add", text: "1) Añadir la columna <code>correo_educa</code> (<code>VARCHAR(80)</code>) a <code>alumnado</code>" },
+          { id: "drop", text: "2) Eliminar la columna <code>telefono_fijo</code> de <code>alumnado</code>" }
+        ],
+        hint1: "Usa <strong>ALTER TABLE alumnado ADD COLUMN ...</strong> para añadir una columna y <strong>ALTER TABLE alumnado DROP COLUMN ...</strong> para eliminar una columna existente.",
+        hint2: "ALTER TABLE alumnado ADD COLUMN correo_educa VARCHAR(80);\nALTER TABLE alumnado DROP COLUMN telefono_fijo;",
+        solution: "ALTER TABLE alumnado ADD COLUMN correo_educa VARCHAR(80);\nALTER TABLE alumnado DROP COLUMN telefono_fijo;",
+        setupSQL: `
+          CREATE TABLE alumnado (
+            expediente INT PRIMARY KEY,
+            nombre VARCHAR(50) NOT NULL,
+            ciclo VARCHAR(20),
+            telefono_fijo VARCHAR(15)
+          );
+        `,
+        starterSQL: "",
+        validate: (db) => {
+          const cols = getTableCols(db, "alumnado");
+          const res = {
+            add: !!(cols && hasColType(cols, "correo_educa", "VARCHAR")),
+            drop: !!(cols && !cols.find(c => c.name === "telefono_fijo"))
+          };
+          if (Object.values(res).every(Boolean)) {
+            return { ok: true, res, msg: "¡Estructura actualizada! Columna 'correo_educa' añadida y 'telefono_fijo' retirada." };
+          }
+          return { ok: false, res, msg: "Verifica que 'correo_educa' exista y que 'telefono_fijo' haya sido eliminada." };
+        }
+      },
+      {
+        id: 6,
+        level: 3,
+        code: "3.2",
+        levelLabel: "ALTER / DROP",
+        tag: "DROP & RENAME",
+        xp: 120,
+        title: "Depuración de Tablas Temporales y Aulas",
+        desc: "Limpia el esquema del centro eliminando la tabla provisional <code class='font-mono font-semibold text-rose-600'>borrador_horarios</code> y renombrando <code class='font-mono font-semibold text-jacaranda-700'>aulas_viejas</code> a <code class='font-mono font-semibold text-andalucia-700'>aulas_taller</code>.",
+        requirements: [
+          { id: "drop", text: "1) Eliminar la tabla <code>borrador_horarios</code> con <code>DROP TABLE</code>" },
+          { id: "ren", text: "2) Renombrar la tabla <code>aulas_viejas</code> a <code>aulas_taller</code>" }
+        ],
+        hint1: "Para borrar una tabla por completo ejecuta <strong>DROP TABLE nombre_tabla;</strong> y para renombrarla usa <strong>ALTER TABLE nombre_actual RENAME TO nombre_nuevo;</strong>.",
+        hint2: "DROP TABLE borrador_horarios;\nALTER TABLE aulas_viejas RENAME TO aulas_taller;",
+        solution: "DROP TABLE borrador_horarios;\nALTER TABLE aulas_viejas RENAME TO aulas_taller;",
+        setupSQL: `
+          CREATE TABLE borrador_horarios (
+            id_temp INT PRIMARY KEY,
+            nota VARCHAR(100)
+          );
+          CREATE TABLE aulas_viejas (
+            cod_aula VARCHAR(10) PRIMARY KEY,
+            denominacion VARCHAR(50),
+            capacidad INT
+          );
+        `,
+        starterSQL: "",
+        validate: (db) => {
+          const borrador = getTableCols(db, "borrador_horarios");
+          const viejas = getTableCols(db, "aulas_viejas");
+          const taller = getTableCols(db, "aulas_taller");
+          const res = {
+            drop: !borrador,
+            ren: !viejas && !!taller
+          };
+          if (Object.values(res).every(Boolean)) {
+            return { ok: true, res, msg: "¡Nivel 3 superado! Has completado las operaciones DDL de modificación y borrado." };
+          }
+          return { ok: false, res, msg: "Comprueba que 'borrador_horarios' ya no exista y 'aulas_viejas' se llame ahora 'aulas_taller'." };
+        }
+      },
+
+      // ---------------- NIVEL 4: INSERT INTO ----------------
+      {
+        id: 7,
+        level: 4,
+        code: "4.1",
+        levelLabel: "INSERT",
+        tag: "INSERT INTO",
+        xp: 120,
+        title: "Alta de Departamentos del Instituto",
+        desc: "La tabla <code class='font-mono font-semibold text-jacaranda-700'>departamentos</code> está lista. Inserta los 3 departamentos principales del IES Jacarandá usando <code class='font-mono font-semibold'>INSERT INTO</code>.",
+        requirements: [
+          { id: "d1", text: "ID <code>1</code>: <code>'Informática y Comunicaciones'</code>, planta <code>1</code>, presupuesto <code>4500.00</code>" },
+          { id: "d2", text: "ID <code>2</code>: <code>'Administración y Gestión'</code>, planta <code>2</code>, presupuesto <code>3200.00</code>" },
+          { id: "d3", text: "ID <code>3</code>: <code>'Actividades Físicas'</code>, planta <code>0</code>, presupuesto <code>2800.50</code>" }
+        ],
+        hint1: "Usa <strong>INSERT INTO departamentos (id_depto, nombre, planta, presupuesto) VALUES (...), (...), (...);</strong> rodeando los textos con comillas simples.",
+        hint2: "INSERT INTO departamentos (id_depto, nombre, planta, presupuesto) VALUES\n  (1, 'Informática y Comunicaciones', 1, 4500.00),\n  (2, 'Administración y Gestión', 2, 3200.00),\n  (3, 'Actividades Físicas', 0, 2800.50);",
+        solution: "INSERT INTO departamentos (id_depto, nombre, planta, presupuesto) VALUES\n  (1, 'Informática y Comunicaciones', 1, 4500.00),\n  (2, 'Administración y Gestión', 2, 3200.00),\n  (3, 'Actividades Físicas', 0, 2800.50);",
+        setupSQL: `
+          CREATE TABLE departamentos (
+            id_depto INT PRIMARY KEY,
+            nombre VARCHAR(60) NOT NULL,
+            planta INT,
+            presupuesto DECIMAL(8,2)
+          );
+        `,
+        starterSQL: "",
+        validate: (db) => {
+          const rows = getRows(db, "departamentos");
+          const d1 = rows.find(r => r.id_depto === 1 && r.nombre === "Informática y Comunicaciones" && Number(r.planta) === 1 && Number(r.presupuesto) === 4500);
+          const d2 = rows.find(r => r.id_depto === 2 && r.nombre === "Administración y Gestión" && Number(r.planta) === 2 && Number(r.presupuesto) === 3200);
+          const d3 = rows.find(r => r.id_depto === 3 && r.nombre === "Actividades Físicas" && Number(r.planta) === 0 && Number(r.presupuesto) === 2800.5);
+          const res = { d1: !!d1, d2: !!d2, d3: !!d3 };
+          if (rows.length === 3 && Object.values(res).every(Boolean)) {
+            return { ok: true, res, msg: "¡Departamentos registrados! Puedes inspeccionar las filas en la pestaña 'Datos en Tablas (DML)'." };
+          }
+          return { ok: false, res, msg: "Revisa que los 3 registros tengan exactamente los valores solicitados." };
+        }
+      },
+      {
+        id: 8,
+        level: 4,
+        code: "4.2",
+        levelLabel: "INSERT",
+        tag: "INSERT + DEFAULT",
+        xp: 120,
+        title: "Incorporación de Docentes con Valor DEFAULT",
+        desc: "Inserta 2 docentes en la tabla <code class='font-mono font-semibold text-jacaranda-700'>docentes</code>. En el primer registro omite la columna <code class='font-mono font-semibold'>especialidad</code> para que tome automáticamente su valor por defecto (<code class='font-mono font-semibold'>'Informática'</code>).",
+        requirements: [
+          { id: "p1", text: "ID <code>1</code>: <code>'Carmen Vega'</code>, email <code>'cvega@iesjacaranda.es'</code>, sin indicar especialidad (→ <code>'Informática'</code>)" },
+          { id: "p2", text: "ID <code>2</code>: <code>'Antonio Ruiz'</code>, email <code>'aruiz@iesjacaranda.es'</code>, especialidad <code>'Sistemas y Redes'</code>" }
+        ],
+        hint1: "Cuando especificas la lista de columnas en <strong>INSERT INTO docentes (id_docente, nombre, email_corporativo)</strong>, la columna omitida recibe su valor <strong>DEFAULT</strong>.",
+        hint2: "INSERT INTO docentes (id_docente, nombre, email_corporativo)\nVALUES (1, 'Carmen Vega', 'cvega@iesjacaranda.es');\n\nINSERT INTO docentes (id_docente, nombre, email_corporativo, especialidad)\nVALUES (2, 'Antonio Ruiz', 'aruiz@iesjacaranda.es', 'Sistemas y Redes');",
+        solution: "INSERT INTO docentes (id_docente, nombre, email_corporativo)\nVALUES (1, 'Carmen Vega', 'cvega@iesjacaranda.es');\n\nINSERT INTO docentes (id_docente, nombre, email_corporativo, especialidad)\nVALUES (2, 'Antonio Ruiz', 'aruiz@iesjacaranda.es', 'Sistemas y Redes');",
+        setupSQL: `
+          CREATE TABLE docentes (
+            id_docente INT PRIMARY KEY,
+            nombre VARCHAR(80) NOT NULL,
+            email_corporativo VARCHAR(100) UNIQUE,
+            especialidad VARCHAR(50) DEFAULT 'Informática'
+          );
+        `,
+        starterSQL: "",
+        validate: (db) => {
+          const rows = getRows(db, "docentes");
+          const p1 = rows.find(r => r.id_docente === 1 && r.nombre === "Carmen Vega" && r.email_corporativo === "cvega@iesjacaranda.es" && r.especialidad === "Informática");
+          const p2 = rows.find(r => r.id_docente === 2 && r.nombre === "Antonio Ruiz" && r.email_corporativo === "aruiz@iesjacaranda.es" && r.especialidad === "Sistemas y Redes");
+          const res = { p1: !!p1, p2: !!p2 };
+          if (rows.length === 2 && Object.values(res).every(Boolean)) {
+            return { ok: true, res, msg: "¡Nivel 4 superado! Dominas la inserción de registros y el uso de DEFAULT." };
+          }
+          return { ok: false, res, msg: "Asegúrate de insertar ambos docentes con los datos y especialidades indicados." };
+        }
+      },
+
+      // ---------------- NIVEL 5: UPDATE Y DELETE ----------------
+      {
+        id: 9,
+        level: 5,
+        code: "5.1",
+        levelLabel: "UPDATE / DELETE",
+        tag: "UPDATE ... WHERE",
+        xp: 130,
+        title: "Dotación Presupuestaria y Reubicación",
+        desc: "El Consejo Escolar ha aprobado una ampliación de fondos para equipamiento informático y un cambio de planta. Actualiza la tabla <code class='font-mono font-semibold text-jacaranda-700'>departamentos</code>.",
+        requirements: [
+          { id: "u1", text: "1) Incrementar en <code>500.00</code> el <code>presupuesto</code> del departamento con <code>id_depto = 1</code>" },
+          { id: "u2", text: "2) Actualizar la <code>planta</code> del departamento con <code>id_depto = 2</code> al valor <code>2</code>" }
+        ],
+        hint1: "Usa <strong>UPDATE departamentos SET presupuesto = presupuesto + 500.00 WHERE id_depto = 1;</strong> y una segunda sentencia <strong>UPDATE</strong> con <strong>WHERE id_depto = 2</strong>.",
+        hint2: "UPDATE departamentos SET presupuesto = presupuesto + 500.00 WHERE id_depto = 1;\nUPDATE departamentos SET planta = 2 WHERE id_depto = 2;",
+        solution: "UPDATE departamentos SET presupuesto = presupuesto + 500.00 WHERE id_depto = 1;\nUPDATE departamentos SET planta = 2 WHERE id_depto = 2;",
+        setupSQL: `
+          CREATE TABLE departamentos (
+            id_depto INT PRIMARY KEY,
+            nombre VARCHAR(60) NOT NULL,
+            planta INT,
+            presupuesto DECIMAL(8,2)
+          );
+          INSERT INTO departamentos VALUES
+            (1, 'Informática y Comunicaciones', 1, 4500.00),
+            (2, 'Administración y Gestión', 1, 3200.00),
+            (3, 'Actividades Físicas', 0, 2800.50);
+        `,
+        starterSQL: "",
+        validate: (db) => {
+          const rows = getRows(db, "departamentos");
+          const d1 = rows.find(r => r.id_depto === 1);
+          const d2 = rows.find(r => r.id_depto === 2);
+          const d3 = rows.find(r => r.id_depto === 3);
+          const res = {
+            u1: !!(d1 && Number(d1.presupuesto) === 5000 && d3 && Number(d3.presupuesto) === 2800.5),
+            u2: !!(d2 && Number(d2.planta) === 2 && d1 && Number(d1.planta) === 1)
+          };
+          if (Object.values(res).every(Boolean)) {
+            return { ok: true, res, msg: "¡Actualización precisa! Solo se modificaron los registros filtrados por WHERE." };
+          }
+          return { ok: false, res, msg: "Revisa ambas sentencias UPDATE y verifica que incluyan su cláusula WHERE." };
+        }
+      },
+      {
+        id: 10,
+        level: 5,
+        code: "5.2",
+        levelLabel: "UPDATE / DELETE",
+        tag: "DELETE FROM",
+        xp: 130,
+        title: "Depuración de Matrículas Anuladas",
+        desc: "Elimina de la tabla <code class='font-mono font-semibold text-jacaranda-700'>matriculas</code> únicamente los registros cuyo <code class='font-mono font-semibold'>estado</code> sea <code class='font-mono font-semibold'>'Anulada'</code>, conservando intactas las matrículas activas.",
+        requirements: [
+          { id: "del", text: "Eliminar solo las filas con <code>estado = 'Anulada'</code> usando <code>DELETE FROM</code>" },
+          { id: "keep", text: "Mantener las 3 matrículas con <code>estado = 'Activa'</code>" }
+        ],
+        hint1: "Nunca ejecutes DELETE sin WHERE si solo quieres borrar ciertos registros. Usa <strong>DELETE FROM matriculas WHERE estado = 'Anulada';</strong>.",
+        hint2: "DELETE FROM matriculas WHERE estado = 'Anulada';",
+        solution: "DELETE FROM matriculas WHERE estado = 'Anulada';",
+        setupSQL: `
+          CREATE TABLE matriculas (
+            id_matricula INT PRIMARY KEY,
+            expediente_alumno INT,
+            codigo_modulo VARCHAR(10),
+            estado VARCHAR(20)
+          );
+          INSERT INTO matriculas VALUES
+            (101, 2001, 'BD', 'Activa'),
+            (102, 2002, 'PROG', 'Anulada'),
+            (103, 2003, 'LMSGI', 'Activa'),
+            (104, 2004, 'SI', 'Anulada'),
+            (105, 2005, 'ED', 'Activa');
+        `,
+        starterSQL: "",
+        validate: (db) => {
+          const rows = getRows(db, "matriculas");
+          const anyAnulada = rows.some(r => r.estado === "Anulada");
+          const activasCount = rows.filter(r => r.estado === "Activa").length;
+          const res = {
+            del: !anyAnulada,
+            keep: activasCount === 3 && rows.length === 3
+          };
+          if (Object.values(res).every(Boolean)) {
+            return { ok: true, res, msg: "¡Nivel 5 superado! Solo queda el Desafío Integrador Final." };
+          }
+          return { ok: false, res, msg: "Asegúrate de eliminar únicamente las matrículas con estado = 'Anulada'." };
+        }
+      },
+
+      // ---------------- NIVEL 6: DESAFÍO INTEGRADOR DDL + DML ----------------
+      {
+        id: 11,
+        level: 6,
+        code: "6.1",
+        levelLabel: "INTEGRADOR",
+        tag: "DDL + DML FINAL",
+        xp: 200,
+        title: "Proyecto Final: Actas de Evaluación IES Jacarandá",
+        desc: "Combina DDL y DML en una misma sesión: crea la tabla <code class='font-mono font-semibold text-jacaranda-700'>matriculas</code> con claves foráneas hacia <code class='font-mono font-semibold'>alumnado(expediente)</code> y <code class='font-mono font-semibold'>modulos_formativos(codigo)</code>, inserta 2 calificaciones y actualiza una nota final.",
+        requirements: [
+          { id: "ddl", text: "1) Crear <code>matriculas</code>: <code>id_matricula</code> INT PK, <code>expediente_alumno</code> INT (FK→<code>alumnado</code>), <code>codigo_modulo</code> VARCHAR(10) (FK→<code>modulos_formativos</code>), <code>nota</code> DECIMAL(4,2) <code>CHECK (nota >= 0 AND nota <= 10)</code>" },
+          { id: "ins", text: "2) Insertar 2 matrículas (IDs <code>1</code> y <code>2</code>) con <code>expediente_alumno = 1001</code> y <code>codigo_modulo = 'BD'</code>" },
+          { id: "upd", text: "3) Actualizar la <code>nota</code> de la matrícula con <code>id_matricula = 1</code> a <code>9.50</code>" }
+        ],
+        hint1: "Ejecuta en orden: 1) <strong>CREATE TABLE matriculas (...)</strong> con las dos <strong>FOREIGN KEY</strong> y el <strong>CHECK</strong>, 2) <strong>INSERT INTO matriculas ...</strong> para los IDs 1 y 2, y 3) <strong>UPDATE matriculas SET nota = 9.50 WHERE id_matricula = 1;</strong>.",
+        hint2: "CREATE TABLE matriculas (\n  id_matricula INT PRIMARY KEY,\n  expediente_alumno INT,\n  codigo_modulo VARCHAR(10),\n  nota DECIMAL(4,2) CHECK (nota >= 0 AND nota <= 10),\n  FOREIGN KEY (expediente_alumno) REFERENCES alumnado(expediente),\n  FOREIGN KEY (codigo_modulo) REFERENCES modulos_formativos(codigo)\n);\n\nINSERT INTO matriculas VALUES (1, 1001, 'BD', 7.00), (2, 1001, 'BD', 8.25);\nUPDATE matriculas SET nota = 9.50 WHERE id_matricula = 1;",
+        solution: "CREATE TABLE matriculas (\n  id_matricula INT PRIMARY KEY,\n  expediente_alumno INT,\n  codigo_modulo VARCHAR(10),\n  nota DECIMAL(4,2) CHECK (nota >= 0 AND nota <= 10),\n  FOREIGN KEY (expediente_alumno) REFERENCES alumnado(expediente),\n  FOREIGN KEY (codigo_modulo) REFERENCES modulos_formativos(codigo)\n);\n\nINSERT INTO matriculas VALUES (1, 1001, 'BD', 7.00), (2, 1001, 'BD', 8.25);\nUPDATE matriculas SET nota = 9.50 WHERE id_matricula = 1;",
+        setupSQL: `
+          CREATE TABLE alumnado (
+            expediente INT PRIMARY KEY,
+            nombre VARCHAR(50) NOT NULL
+          );
+          CREATE TABLE modulos_formativos (
+            codigo VARCHAR(10) PRIMARY KEY,
+            titulo VARCHAR(80) NOT NULL
+          );
+          INSERT INTO alumnado VALUES (1001, 'Lucía Mendoza');
+          INSERT INTO modulos_formativos VALUES ('BD', 'Bases de Datos');
+        `,
+        starterSQL: "",
+        validate: (db, sql) => {
+          const cols = getTableCols(db, "matriculas");
+          const fks = getTableFKs(db, "matriculas");
+          const rows = getRows(db, "matriculas");
+          const upper = sql.toUpperCase();
+
+          const fkAlu = fks.find(f => f.from === "expediente_alumno" && f.table === "alumnado" && f.to === "expediente");
+          const fkMod = fks.find(f => f.from === "codigo_modulo" && f.table === "modulos_formativos" && f.to === "codigo");
+
+          let checkRangeWorks = false;
+          if (cols) {
+            try {
+              db.run("INSERT INTO matriculas VALUES (999, 1001, 'BD', 12.00);");
+              db.run("DELETE FROM matriculas WHERE id_matricula = 999;");
+            } catch (e) {
+              checkRangeWorks = true;
+            }
+          }
+
+          const ddlOk = !!(
+            cols &&
+            cols.find(c => c.name === "id_matricula" && c.pk === 1) &&
+            fkAlu &&
+            fkMod &&
+            upper.includes("CHECK") &&
+            checkRangeWorks
+          );
+
+          const m1 = rows.find(r => r.id_matricula === 1 && r.expediente_alumno === 1001 && r.codigo_modulo === "BD");
+          const m2 = rows.find(r => r.id_matricula === 2 && r.expediente_alumno === 1001 && r.codigo_modulo === "BD");
+
+          const res = {
+            ddl: ddlOk,
+            ins: !!(m1 && m2 && rows.length === 2),
+            upd: !!(m1 && Number(m1.nota) === 9.5)
+          };
+
+          if (Object.values(res).every(Boolean)) {
+            return { ok: true, res, msg: "¡Enhorabuena! Has superado el Proyecto Final DDL + DML del IES Jacarandá de Brenes." };
+          }
+          return { ok: false, res, msg: "Revisa los 3 apartados del Proyecto Final (DDL con FKs y CHECK, INSERT y UPDATE)." };
+        }
+      }
+    ];
+
+    /**
+     * =========================================================================
+     * GESTIÓN DE ESTADO Y PROGRESIÓN ESTRICTAMENTE BLOQUEADA
+     * =========================================================================
+     */
+    const STORAGE_KEY = "ies_jacaranda_sql_progress_v1";
+
+    let SQL = null;
+    let db = null;
+    let currentIdx = 0;
+    let completedIds = new Set();
+    let userDrafts = {};
+    let activeInspectorTab = "schema";
+
+    function loadProgress() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.completed)) {
+          completedIds = new Set(parsed.completed);
+        }
+        if (parsed.drafts && typeof parsed.drafts === "object") {
+          userDrafts = parsed.drafts;
+        }
+        if (typeof parsed.currentIdx === "number" && parsed.currentIdx >= 0 && parsed.currentIdx < CHALLENGES.length) {
+          currentIdx = Math.min(parsed.currentIdx, getMaxUnlockedIndex());
+        }
+      } catch (e) { /* ignorar error de almacenamiento */ }
+    }
+
+    function saveProgress() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          completed: Array.from(completedIds),
+          currentIdx,
+          drafts: userDrafts
+        }));
+      } catch (e) { /* ignorar */ }
+    }
+
+    function getMaxUnlockedIndex() {
+      for (let i = 0; i < CHALLENGES.length; i++) {
+        if (!completedIds.has(CHALLENGES[i].id)) {
+          return i;
+        }
+      }
+      return CHALLENGES.length - 1;
+    }
+
+    function isIndexUnlocked(idx) {
+      return idx <= getMaxUnlockedIndex();
+    }
+
+    function calculateTotalXP() {
+      return CHALLENGES.reduce((acc, ch) => acc + (completedIds.has(ch.id) ? ch.xp : 0), 0);
+    }
+
+    /**
+     * =========================================================================
+     * HELPERS DE INSPECCIÓN DEL MOTOR SQLITE WASM
+     * =========================================================================
+     */
+    function getTableCols(database, tableName) {
+      try {
+        const res = database.exec(`PRAGMA table_info('${tableName.replace(/'/g, "''")}');`);
+        if (!res || !res.length || !res[0].values.length) return null;
+        return res[0].values.map(r => ({
+          cid: r[0],
+          name: r[1].toLowerCase(),
+          rawName: r[1],
+          type: (r[2] || "").toUpperCase(),
+          notnull: r[3],
+          dflt: r[4],
+          pk: r[5]
+        }));
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function hasColType(cols, colName, typeFragment) {
+      if (!cols) return false;
+      const col = cols.find(c => c.name === colName);
+      return !!(col && col.type.includes(typeFragment));
+    }
+
+    function getTableFKs(database, tableName) {
+      try {
+        const res = database.exec(`PRAGMA foreign_key_list('${tableName.replace(/'/g, "''")}');`);
+        if (!res || !res.length) return [];
+        return res[0].values.map(r => ({
+          table: r[2].toLowerCase(),
+          from: r[3].toLowerCase(),
+          to: r[4].toLowerCase()
+        }));
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function getRows(database, tableName) {
+      try {
+        const res = database.exec(`SELECT * FROM "${tableName.replace(/"/g, '""')}";`);
+        if (!res || !res.length) return [];
+        const cols = res[0].columns.map(c => c.toLowerCase());
+        return res[0].values.map(row => {
+          const obj = {};
+          cols.forEach((c, idx) => { obj[c] = row[idx]; });
+          return obj;
+        });
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function getAllUserTables(database) {
+      try {
+        const res = database.exec(`
+          SELECT name, sql FROM sqlite_master
+          WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+          ORDER BY rootpage ASC;
+        `);
+        if (!res || !res.length) return [];
+        return res[0].values.map(r => ({ name: r[0], sql: r[1] || "" }));
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function initChallengeDB(idx) {
+      if (!SQL) return;
+      if (db) db.close();
+      db = new SQL.Database();
+      db.run("PRAGMA foreign_keys = ON;");
+      const ch = CHALLENGES[idx];
+      if (ch.setupSQL && ch.setupSQL.trim()) {
+        db.run(ch.setupSQL);
+      }
+      renderInspectorPanels();
+    }
+
+    /**
+     * =========================================================================
+     * RENDERIZADO DE SELECTOR DE NIVELES CON CANDADOS Y AVISOS
+     * =========================================================================
+     */
+    let toastTimeout = null;
+    function showLockToast(targetCh) {
+      const toast = document.getElementById("lock-toast");
+      const msg = document.getElementById("lock-toast-msg");
+      const pendingCh = CHALLENGES[getMaxUnlockedIndex()];
+      msg.textContent = `Completa el reto anterior (${pendingCh.code} · ${pendingCh.title}) para desbloquear el reto ${targetCh.code}.`;
+
+      toast.classList.remove("hidden", "animate-shake");
+      void toast.offsetWidth;
+      toast.classList.add("animate-shake");
+
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.add("hidden");
+      }, 3600);
+    }
+
+    function renderLevelsStepper() {
+      const container = document.getElementById("levels-stepper");
+      container.innerHTML = "";
+
+      CHALLENGES.forEach((ch, idx) => {
+        const unlocked = isIndexUnlocked(idx);
+        const completed = completedIds.has(ch.id);
+        const isCurrent = idx === currentIdx;
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+
+        if (!unlocked) {
+          btn.className = "p-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-400 opacity-60 cursor-not-allowed flex flex-col items-center justify-center text-center transition";
+          btn.innerHTML = `
+            <div class="flex items-center gap-1 text-[10px] font-mono font-bold">
+              <i class="ph-fill ph-lock-key text-xs"></i> N${ch.level}
+            </div>
+            <span class="font-display font-bold text-xs mt-0.5">${ch.code}</span>
+            <span class="text-[9px] font-mono uppercase">Bloqueado</span>
+          `;
+          btn.addEventListener("click", () => showLockToast(ch));
+        } else {
+          let cardClass = "bg-white border-jacaranda-200 text-jacaranda-950 hover:border-jacaranda-500 hover:bg-jacaranda-50";
+          let iconHtml = '<i class="ph-fill ph-play-circle text-jacaranda-600 text-sm"></i>';
+
+          if (completed && !isCurrent) {
+            cardClass = "bg-andalucia-50 border-emerald-300 text-andalucia-800 hover:bg-andalucia-100";
+            iconHtml = '<i class="ph-fill ph-check-circle text-andalucia-600 text-sm"></i>';
+          } else if (isCurrent) {
+            cardClass = "bg-jacaranda-800 border-jacaranda-900 text-white shadow-md ring-2 ring-jacaranda-400/50";
+            iconHtml = completed
+              ? '<i class="ph-fill ph-check-circle text-emerald-300 text-sm"></i>'
+              : '<i class="ph-fill ph-sparkle text-amber-300 text-sm"></i>';
+          }
+
+          btn.className = `p-2 rounded-xl border ${cardClass} flex flex-col items-center justify-center text-center transition`;
+          btn.innerHTML = `
+            <div class="flex items-center gap-1 text-[10px] font-mono font-bold">
+              ${iconHtml} N${ch.level}
+            </div>
+            <span class="font-display font-bold text-xs mt-0.5">${ch.code}</span>
+            <span class="text-[9px] font-mono truncate max-w-full opacity-85">${ch.levelLabel}</span>
+          `;
+          btn.addEventListener("click", () => loadChallenge(idx));
+        }
+
+        container.appendChild(btn);
+      });
+
+      // Actualizar métricas globales
+      const completedCount = completedIds.size;
+      const pct = Math.round((completedCount / CHALLENGES.length) * 100);
+      document.getElementById("progress-label").textContent = `${completedCount} / ${CHALLENGES.length}`;
+      document.getElementById("progress-fill").style.width = `${pct}%`;
+      document.getElementById("xp-counter").textContent = `${calculateTotalXP()} XP`;
+    }
+
+    function updateNextButtonState() {
+      const ch = CHALLENGES[currentIdx];
+      const completed = completedIds.has(ch.id);
+      const nextBtn = document.getElementById("btn-next-challenge");
+      const nextIcon = document.getElementById("next-btn-icon");
+      const nextLabel = document.getElementById("next-btn-label");
+
+      if (currentIdx === CHALLENGES.length - 1) {
+        if (completed) {
+          nextBtn.disabled = false;
+          nextBtn.className = "px-4 py-2.5 rounded-xl bg-jacaranda-600 hover:bg-jacaranda-500 text-white font-display font-bold text-xs shadow-md flex items-center gap-1.5 transition";
+          nextIcon.className = "ph-fill ph-trophy text-amber-300";
+          nextLabel.textContent = "Ver Diploma Final";
+        } else {
+          nextBtn.disabled = true;
+          nextBtn.className = "px-4 py-2.5 rounded-xl bg-white/10 text-slate-400 border border-white/15 font-display font-bold text-xs flex items-center gap-1.5 opacity-65 cursor-not-allowed transition";
+          nextIcon.className = "ph-fill ph-lock-key";
+          nextLabel.textContent = "Proyecto Final";
+        }
+        return;
+      }
+
+      if (completed) {
+        nextBtn.disabled = false;
+        nextBtn.className = "px-4 py-2.5 rounded-xl bg-jacaranda-600 hover:bg-jacaranda-500 text-white font-display font-bold text-xs shadow-md flex items-center gap-1.5 transition animate-fade-up";
+        nextIcon.className = "ph-fill ph-lock-open text-emerald-300";
+        nextLabel.textContent = "Siguiente Reto →";
+      } else {
+        nextBtn.disabled = true;
+        nextBtn.className = "px-4 py-2.5 rounded-xl bg-white/10 text-slate-400 border border-white/15 font-display font-bold text-xs flex items-center gap-1.5 opacity-65 cursor-not-allowed transition";
+        nextIcon.className = "ph-fill ph-lock-key";
+        nextLabel.textContent = "Siguiente Reto →";
+      }
+    }
+
+    function renderRequirementsList(reqs, statusMap = {}) {
+      const ul = document.getElementById("requirements-list");
+      ul.innerHTML = reqs.map(item => {
+        const status = statusMap[item.id]; // true | false | undefined
+        let icon = '<i class="ph-bold ph-circle text-jacaranda-400 text-sm mt-0.5 shrink-0"></i>';
+        let textClass = "text-slate-700";
+
+        if (status === true) {
+          icon = '<i class="ph-fill ph-check-circle text-andalucia-600 text-sm mt-0.5 shrink-0"></i>';
+          textClass = "text-andalucia-800 font-semibold";
+        } else if (status === false) {
+          icon = '<i class="ph-fill ph-x-circle text-rose-600 text-sm mt-0.5 shrink-0"></i>';
+          textClass = "text-rose-700 font-semibold";
+        }
+
+        const formatted = item.text.replace(
+          /<code>/g,
+          '<code class="font-mono text-[11px] font-semibold bg-white px-1.5 py-0.5 rounded border border-jacaranda-200 text-jacaranda-800">'
+        );
+
+        return `
+          <li class="flex items-start gap-2 ${textClass}">
+            ${icon}
+            <span class="leading-snug">${formatted}</span>
+          </li>
+        `;
+      }).join("");
+    }
+
+    function loadChallenge(idx) {
+      if (!isIndexUnlocked(idx)) {
+        showLockToast(CHALLENGES[idx]);
+        return;
+      }
+
+      const editor = document.getElementById("sql-editor");
+      if (CHALLENGES[currentIdx]) {
+        userDrafts[CHALLENGES[currentIdx].id] = editor.value;
+      }
+
+      currentIdx = idx;
+      saveProgress();
+
+      const ch = CHALLENGES[idx];
+      const completed = completedIds.has(ch.id);
+
+      document.getElementById("badge-level").textContent = `NIVEL ${ch.level} · RETO ${ch.code}`;
+      document.getElementById("badge-tag").textContent = ch.tag;
+      document.getElementById("badge-xp").textContent = `+${ch.xp} XP`;
+      document.getElementById("challenge-title").textContent = ch.title;
+      document.getElementById("challenge-desc").innerHTML = ch.desc;
+
+      const statusPill = document.getElementById("challenge-status-pill");
+      if (completed) {
+        statusPill.textContent = "SUPERADO ✔";
+        statusPill.className = "px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-andalucia-100 text-andalucia-800 border border-emerald-300";
+      } else {
+        statusPill.textContent = "PENDIENTE";
+        statusPill.className = "px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-white text-jacaranda-700 border border-jacaranda-200";
+      }
+
+      // Ocultar panel de ayuda al cambiar de reto
+      const helpPanel = document.getElementById("help-panel");
+      helpPanel.classList.add("hidden");
+      helpPanel.innerHTML = "";
+
+      // Restaurar borrador guardado o plantilla inicial
+      editor.value = userDrafts[ch.id] !== undefined ? userDrafts[ch.id] : (ch.starterSQL || "");
+      syncLineNumbers();
+
+      // Inicializar base de datos aislada del reto
+      initChallengeDB(idx);
+
+      const initialChecks = {};
+      if (completed) {
+        ch.requirements.forEach(r => { initialChecks[r.id] = true; });
+      }
+      renderRequirementsList(ch.requirements, initialChecks);
+      renderLevelsStepper();
+      updateNextButtonState();
+
+      logToConsole(`Reto ${ch.code} (${ch.title}) cargado.`, "info");
+    }
+
+    /**
+     * =========================================================================
+     * INSPECTOR EN TIEMPO REAL: ESQUEMA DDL Y DATOS DML
+     * =========================================================================
+     */
+    function renderInspectorPanels() {
+      if (!db) return;
+      const tables = getAllUserTables(db);
+      const schemaView = document.getElementById("view-schema");
+      const dataView = document.getElementById("view-data");
+
+      let totalRows = 0;
+
+      if (tables.length === 0) {
+        const emptyBox = `
+          <div class="text-center py-10 px-4 border border-dashed border-jacaranda-300 rounded-2xl bg-jacaranda-50/50">
+            <i class="ph-duotone ph-database text-4xl text-jacaranda-500 mb-2"></i>
+            <p class="font-display font-bold text-xs text-jacaranda-950">Sin tablas creadas aún</p>
+            <p class="text-[11px] text-slate-500 mt-1">Ejecuta una sentencia <code class="font-mono text-jacaranda-700 font-semibold">CREATE TABLE</code> en el editor para visualizar aquí el esquema en tiempo real.</p>
+          </div>
+        `;
+        schemaView.innerHTML = emptyBox;
+        dataView.innerHTML = emptyBox;
+        document.getElementById("rows-badge").textContent = "0";
+        return;
+      }
+
+      schemaView.innerHTML = "";
+      dataView.innerHTML = "";
+
+      tables.forEach((t, idx) => {
+        const cols = getTableCols(db, t.name) || [];
+        const fks = getTableFKs(db, t.name);
+        const rows = getRows(db, t.name);
+        totalRows += rows.length;
+
+        const sqlUpper = t.sql.toUpperCase();
+        const headerTone = idx % 2 === 0
+          ? "bg-jacaranda-800 text-white"
+          : "bg-andalucia-700 text-white";
+
+        // 1. Tarjeta de Esquema DDL
+        const sCard = document.createElement("div");
+        sCard.className = "border border-jacaranda-200 rounded-xl overflow-hidden bg-white shadow-xs";
+        sCard.innerHTML = `
+          <div class="${headerTone} px-3.5 py-2 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <i class="ph-fill ph-table text-sm"></i>
+              <span class="font-mono font-bold text-xs">${t.name}</span>
+            </div>
+            <span class="font-mono text-[10px] bg-black/25 px-2 py-0.5 rounded">${cols.length} col.</span>
+          </div>
+          <div class="divide-y divide-slate-100">
+            ${cols.map(col => {
+              const fk = fks.find(f => f.from === col.name);
+              const isUnique = sqlUpper.includes(col.rawName.toUpperCase()) && sqlUpper.includes("UNIQUE");
+              const isCheck = sqlUpper.includes("CHECK") && sqlUpper.includes(col.rawName.toUpperCase());
+
+              let badges = "";
+              if (col.pk === 1) badges += `<span class="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-jacaranda-100 text-jacaranda-800 border border-jacaranda-300">PK</span>`;
+              if (fk) badges += `<span class="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-andalucia-100 text-andalucia-800 border border-emerald-300">FK→${fk.table}</span>`;
+              if (col.notnull === 1) badges += `<span class="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-purple-100 text-purple-800 border border-purple-300">NN</span>`;
+              if (isUnique) badges += `<span class="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-indigo-100 text-indigo-800 border border-indigo-300">UQ</span>`;
+              if (isCheck) badges += `<span class="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-amber-100 text-amber-800 border border-amber-300">CHK</span>`;
+              if (col.dflt !== null) badges += `<span class="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">DEF:${col.dflt}</span>`;
+
+              return `
+                <div class="px-3.5 py-2 flex items-center justify-between gap-2 text-xs hover:bg-jacaranda-50/40">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="font-mono font-semibold text-jacaranda-950">${col.rawName}</span>
+                    ${badges}
+                  </div>
+                  <span class="font-mono text-[11px] font-medium text-jacaranda-700 shrink-0">${col.type || "ANY"}</span>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        `;
+        schemaView.appendChild(sCard);
+
+        // 2. Tarjeta de Datos en Tablas (DML)
+        const dCard = document.createElement("div");
+        dCard.className = "border border-jacaranda-200 rounded-xl overflow-hidden bg-white shadow-xs";
+
+        if (rows.length === 0) {
+          dCard.innerHTML = `
+            <div class="${headerTone} px-3.5 py-2 flex items-center justify-between">
+              <span class="font-mono font-bold text-xs">${t.name}</span>
+              <span class="font-mono text-[10px] bg-black/25 px-2 py-0.5 rounded">0 filas</span>
+            </div>
+            <div class="p-3.5 text-center text-[11px] text-slate-500">Tabla vacía (sin registros).</div>
+          `;
+        } else {
+          const headers = Object.keys(rows[0]);
+          dCard.innerHTML = `
+            <div class="${headerTone} px-3.5 py-2 flex items-center justify-between">
+              <span class="font-mono font-bold text-xs">${t.name}</span>
+              <span class="font-mono text-[10px] bg-black/25 px-2 py-0.5 rounded">${rows.length} filas</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse font-mono text-[11px]">
+                <thead>
+                  <tr class="bg-jacaranda-50 border-b border-jacaranda-200 text-jacaranda-900">
+                    ${headers.map(h => `<th class="py-1.5 px-2.5 font-bold">${h}</th>`).join("")}
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${rows.map(r => `
+                    <tr class="hover:bg-jacaranda-50/50 text-slate-800">
+                      ${headers.map(h => `<td class="py-1.5 px-2.5 whitespace-nowrap">${r[h] === null ? '<span class="text-slate-400 italic">NULL</span>' : escapeHtml(String(r[h]))}</td>`).join("")}
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
+          `;
+        }
+        dataView.appendChild(dCard);
+      });
+
+      document.getElementById("rows-badge").textContent = String(totalRows);
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    /**
+     * =========================================================================
+     * EJECUCIÓN SQL, VALIDACIÓN Y CELEBRACIÓN CON PÉTALOS JACARANDÁ Y VERDE
+     * =========================================================================
+     */
+    function logToConsole(message, type = "info") {
+      const box = document.getElementById("console-log");
+      const entry = document.createElement("div");
+
+      const styles = {
+        info: "text-jacaranda-200",
+        success: "text-emerald-200 bg-andalucia-700/35 border border-emerald-500/40 p-2 rounded-lg font-semibold",
+        warn: "text-amber-200 bg-amber-500/15 border border-amber-400/35 p-2 rounded-lg",
+        error: "text-rose-200 bg-rose-500/20 border border-rose-400/40 p-2 rounded-lg font-semibold"
+      };
+
+      const prefixes = {
+        info: "> ",
+        success: "✔ [VALIDADO] ",
+        warn: "▲ [REVISAR] ",
+        error: "✖ [ERROR SQL] "
+      };
+
+      entry.className = `${styles[type] || styles.info} leading-relaxed animate-fade-up`;
+      entry.textContent = `${prefixes[type]}${message}`;
+      box.appendChild(entry);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function launchJacarandaConfetti() {
+      if (typeof confetti === "function") {
+        confetti({
+          particleCount: 75,
+          spread: 70,
+          origin: { y: 0.65 },
+          colors: ["#5B21B6", "#7C3AED", "#A78BFA", "#006837", "#10B981", "#F59E0B"]
+        });
+      }
+    }
+
+    function openSuccessModal(ch, isFinal) {
+      const modal = document.getElementById("success-modal");
+      const pill = document.getElementById("modal-pill");
+      const title = document.getElementById("modal-title");
+      const desc = document.getElementById("modal-desc");
+      const nextBtn = document.getElementById("btn-modal-next");
+
+      if (isFinal) {
+        pill.textContent = `¡CURSO COMPLETADO! · ${calculateTotalXP()} XP TOTALES`;
+        title.textContent = "¡Enhorabuena, Arquitecto/a SQL!";
+        desc.textContent = "Has superado los 11 retos de DDL y DML del Laboratorio SQL del IES Jacarandá de Brenes.";
+        nextBtn.classList.add("hidden");
+      } else {
+        const nextCh = CHALLENGES[currentIdx + 1];
+        pill.textContent = `RETO ${ch.code} SUPERADO · +${ch.xp} XP`;
+        title.textContent = `Reto ${nextCh.code} desbloqueado`;
+        desc.textContent = `Has completado "${ch.title}". Ya puedes continuar hacia "${nextCh.title}".`;
+        nextBtn.classList.remove("hidden");
+      }
+
+      modal.classList.remove("hidden");
+      launchJacarandaConfetti();
+    }
+
+    function runSQLValidation() {
+      const sql = document.getElementById("sql-editor").value.trim();
+      if (!sql) {
+        logToConsole("El editor SQL está vacío. Escribe una sentencia antes de ejecutar.", "warn");
+        return;
+      }
+
+      const ch = CHALLENGES[currentIdx];
+      userDrafts[ch.id] = sql;
+      saveProgress();
+
+      // Reiniciar la BD del reto antes de ejecutar para garantizar comprobación limpia
+      initChallengeDB(currentIdx);
+
+      try {
+        const results = db.exec(sql);
+        renderInspectorPanels();
+
+        // Cambiar automáticamente a Datos DML si el reto es de manipulación o hubo SELECT
+        if ((results && results.length > 0) || ch.level >= 4) {
+          switchInspectorTab("data");
+        } else {
+          switchInspectorTab("schema");
+        }
+
+        const check = ch.validate(db, sql);
+        renderRequirementsList(ch.requirements, check.res);
+
+        if (check.ok) {
+          logToConsole(check.msg, "success");
+
+          const wasCompleted = completedIds.has(ch.id);
+          completedIds.add(ch.id);
+          saveProgress();
+
+          const pill = document.getElementById("challenge-status-pill");
+          pill.textContent = "SUPERADO ✔";
+          pill.className = "px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-andalucia-100 text-andalucia-800 border border-emerald-300";
+
+          renderLevelsStepper();
+          updateNextButtonState();
+
+          if (!wasCompleted) {
+            openSuccessModal(ch, currentIdx === CHALLENGES.length - 1);
+          } else {
+            launchJacarandaConfetti();
+          }
+        } else {
+          logToConsole(check.msg, "warn");
+        }
+      } catch (err) {
+        renderInspectorPanels();
+        logToConsole(err.message, "error");
+      }
+    }
+
+    /**
+     * =========================================================================
+     * FORMATEO DE SQL, PISTAS Y EVENTOS DE INTERFAZ
+     * =========================================================================
+     */
+    function formatSQLKeywords() {
+      const editor = document.getElementById("sql-editor");
+      const keywords = [
+        "create table", "alter table", "drop table", "add column", "drop column",
+        "rename to", "primary key", "foreign key", "references", "not null",
+        "unique", "default", "check", "between", "and", "or",
+        "insert into", "values", "update", "set", "delete from", "where",
+        "select", "from", "int", "varchar", "decimal", "date", "boolean"
+      ];
+      let text = editor.value;
+      keywords.forEach(kw => {
+        const regex = new RegExp(`\\b${kw}\\b`, "gi");
+        text = text.replace(regex, kw.toUpperCase());
+      });
+      editor.value = text;
+      syncLineNumbers();
+    }
+
+    function syncLineNumbers() {
+      const editor = document.getElementById("sql-editor");
+      const lines = editor.value.split("\n").length;
+      document.getElementById("line-numbers").innerHTML = Array.from({ length: lines }, (_, i) => i + 1).join("<br>");
+    }
+
+    function switchInspectorTab(tab) {
+      activeInspectorTab = tab;
+      const btnSchema = document.getElementById("tab-schema");
+      const btnData = document.getElementById("tab-data");
+      const viewSchema = document.getElementById("view-schema");
+      const viewData = document.getElementById("view-data");
+
+      if (tab === "schema") {
+        btnSchema.className = "flex-1 py-2 px-3 rounded-xl font-display font-bold text-xs bg-jacaranda-800 text-white shadow-sm flex items-center justify-center gap-1.5 transition";
+        btnData.className = "flex-1 py-2 px-3 rounded-xl font-display font-bold text-xs bg-white text-jacaranda-900 border border-jacaranda-200 hover:bg-jacaranda-100 flex items-center justify-center gap-1.5 transition";
+        viewSchema.classList.remove("hidden");
+        viewData.classList.add("hidden");
+      } else {
+        btnData.className = "flex-1 py-2 px-3 rounded-xl font-display font-bold text-xs bg-andalucia-700 text-white shadow-sm flex items-center justify-center gap-1.5 transition";
+        btnSchema.className = "flex-1 py-2 px-3 rounded-xl font-display font-bold text-xs bg-white text-jacaranda-900 border border-jacaranda-200 hover:bg-jacaranda-100 flex items-center justify-center gap-1.5 transition";
+        viewData.classList.remove("hidden");
+        viewSchema.classList.add("hidden");
+      }
+    }
+
+    window.addEventListener("DOMContentLoaded", async () => {
+      loadProgress();
+
+      // Inicializar SQL.js WASM
+      try {
+        SQL = await initSqlJs({
+          locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/${file}`
+        });
+        const statusEl = document.getElementById("wasm-status");
+        statusEl.className = "inline-flex items-center gap-1.5 font-mono text-[11px] bg-andalucia-800/70 text-emerald-200 px-2.5 py-0.5 rounded-md border border-emerald-400/30";
+        statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> SQLite WASM Activo`;
+
+        loadChallenge(currentIdx);
+      } catch (e) {
+        document.getElementById("wasm-status").textContent = "Error al cargar SQLite WASM";
+        logToConsole("No se pudo inicializar el motor SQL.js desde el CDN.", "error");
+      }
+
+      // Eventos del editor SQL
+      const editor = document.getElementById("sql-editor");
+      editor.addEventListener("input", syncLineNumbers);
+      editor.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+          e.preventDefault();
+          runSQLValidation();
+        }
+        if (e.key === "Tab") {
+          e.preventDefault();
+          const start = editor.selectionStart;
+          const end = editor.selectionEnd;
+          editor.value = editor.value.substring(0, start) + "  " + editor.value.substring(end);
+          editor.selectionStart = editor.selectionEnd = start + 2;
+          syncLineNumbers();
+        }
+      });
+
+      // Botones rápidos de cláusulas SQL
+      document.querySelectorAll(".sql-chip").forEach(chip => {
+        chip.addEventListener("click", () => {
+          const snippet = chip.getAttribute("data-snippet");
+          const start = editor.selectionStart;
+          const end = editor.selectionEnd;
+          editor.value = editor.value.substring(0, start) + snippet + editor.value.substring(end);
+          editor.focus();
+          editor.selectionStart = editor.selectionEnd = start + snippet.length;
+          syncLineNumbers();
+        });
+      });
+
+      // Acciones principales del editor
+      document.getElementById("btn-run-sql").addEventListener("click", runSQLValidation);
+      document.getElementById("btn-format-sql").addEventListener("click", formatSQLKeywords);
+      document.getElementById("btn-clear-sql").addEventListener("click", () => {
+        editor.value = "";
+        userDrafts[CHALLENGES[currentIdx].id] = "";
+        syncLineNumbers();
+        initChallengeDB(currentIdx);
+        renderRequirementsList(CHALLENGES[currentIdx].requirements, {});
+        logToConsole("Editor limpiado y base de datos del reto restaurada.", "info");
+      });
+
+      // Botón Siguiente Reto (con bloqueo estricto)
+      document.getElementById("btn-next-challenge").addEventListener("click", () => {
+        const ch = CHALLENGES[currentIdx];
+        if (!completedIds.has(ch.id)) {
+          showLockToast(CHALLENGES[Math.min(currentIdx + 1, CHALLENGES.length - 1)]);
+          return;
+        }
+        if (currentIdx < CHALLENGES.length - 1) {
+          loadChallenge(currentIdx + 1);
+        } else {
+          openSuccessModal(ch, true);
+        }
+      });
+
+      // Sistema de Pistas en 2 niveles + Ver Solución
+      document.getElementById("btn-hint-1").addEventListener("click", () => {
+        const ch = CHALLENGES[currentIdx];
+        const panel = document.getElementById("help-panel");
+        panel.classList.remove("hidden");
+        panel.innerHTML = `<strong class="font-display text-jacaranda-800 block mb-1">💡 Pista Conceptual:</strong>${ch.hint1}`;
+      });
+
+      document.getElementById("btn-hint-2").addEventListener("click", () => {
+        const ch = CHALLENGES[currentIdx];
+        const panel = document.getElementById("help-panel");
+        panel.classList.remove("hidden");
+        panel.innerHTML = `
+          <strong class="font-display text-andalucia-800 block mb-1">🧩 Guía de Sintaxis SQL:</strong>
+          <pre class="font-mono text-[11px] bg-[#16132B] text-emerald-300 p-2.5 rounded-lg overflow-x-auto mt-1">${escapeHtml(ch.hint2)}</pre>
+        `;
+      });
+
+      document.getElementById("btn-solution").addEventListener("click", () => {
+        const ch = CHALLENGES[currentIdx];
+        const panel = document.getElementById("help-panel");
+        panel.classList.remove("hidden");
+        panel.innerHTML = `
+          <div class="flex items-center justify-between mb-1">
+            <strong class="font-display text-amber-800">🔑 Solución de Referencia:</strong>
+            <button type="button" id="btn-copy-to-editor" class="px-2 py-0.5 rounded bg-jacaranda-700 hover:bg-jacaranda-800 text-white font-semibold text-[10px] transition">
+              Cargar en editor
+            </button>
+          </div>
+          <pre class="font-mono text-[11px] bg-[#16132B] text-amber-200 p-2.5 rounded-lg overflow-x-auto">${escapeHtml(ch.solution)}</pre>
+        `;
+        document.getElementById("btn-copy-to-editor").addEventListener("click", () => {
+          editor.value = ch.solution;
+          syncLineNumbers();
+          logToConsole("Solución cargada en el editor. Pulsa «Ejecutar SQL» para validarla.", "info");
+        });
+      });
+
+      // Pestañas del inspector
+      document.getElementById("tab-schema").addEventListener("click", () => switchInspectorTab("schema"));
+      document.getElementById("tab-data").addEventListener("click", () => switchInspectorTab("data"));
+
+      // Modal de éxito
+      document.getElementById("btn-modal-stay").addEventListener("click", () => {
+        document.getElementById("success-modal").classList.add("hidden");
+      });
+      document.getElementById("btn-modal-next").addEventListener("click", () => {
+        document.getElementById("success-modal").classList.add("hidden");
+        if (currentIdx < CHALLENGES.length - 1 && isIndexUnlocked(currentIdx + 1)) {
+          loadChallenge(currentIdx + 1);
+        }
+      });
+
+      // Modal de confirmación de reinicio
+      document.getElementById("btn-open-reset").addEventListener("click", () => {
+        document.getElementById("reset-confirm-modal").classList.remove("hidden");
+      });
+      document.getElementById("btn-cancel-reset").addEventListener("click", () => {
+        document.getElementById("reset-confirm-modal").classList.add("hidden");
+      });
+      document.getElementById("btn-confirm-reset").addEventListener("click", () => {
+        document.getElementById("reset-confirm-modal").classList.add("hidden");
+        completedIds.clear();
+        userDrafts = {};
+        currentIdx = 0;
+        localStorage.removeItem(STORAGE_KEY);
+        loadChallenge(0);
+        logToConsole("Progreso reiniciado. Todos los niveles vuelven a estar bloqueados desde el Reto 1.1.", "warn");
+      });
+    });
+  </script>
+</body>
+</html>
